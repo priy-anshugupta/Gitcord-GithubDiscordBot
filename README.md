@@ -156,7 +156,7 @@ docker compose up -d
 docker compose logs -f bot
 ```
 
-The Discord bot stays running; SQLite data and reports persist in a Docker volume. To run a one-off sync (e.g. dry-run):  
+The Discord bot stays running; SQLite data and reports persist in a Docker volume. To run a one-off sync (e.g. dry-run):
 `docker compose run --rm bot --config /app/config/config.yaml run-once`
 
 See **[docs/DOCKER.md](docs/DOCKER.md)** for details, pitfalls, and audit-first workflow.
@@ -259,6 +259,10 @@ ghdcbot --config config/config.yaml run-once
 ```
 
 This generates audit reports without making changes. Review `data/reports/audit.md`.
+
+To export the audit log as UTF-8 CSV, run
+`ghdcbot --config config/config.yaml export-audit --format csv --output audit.csv`.
+Omit `--output audit.csv` to pipe the same CSV to another command.
 
 **8. Run Discord Bot**
 

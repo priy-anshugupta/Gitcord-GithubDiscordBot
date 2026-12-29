@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import sys
 from datetime import UTC, datetime, timedelta, timezone
@@ -388,6 +390,40 @@ assignments:
     out, _ = capsys.readouterr()
     assert "ts,event_type,github_user" in out
     assert "alice" in out
+
+
+@pytest.mark.parametrize("to_file", [True, False], ids=["file", "stdout"])
+def test_cli_export_csv_preserves_record_boundaries(tmp_path, monkeypatch, to_file):
+    example = Path(__file__).parents[1] / "config" / "example.yaml"
+    config = yaml.safe_load(example.read_text(encoding="utf-8"))
+    config["runtime"]["data_dir"] = str(tmp_path)
+    monkeypatch.setenv("GITHUB_TOKEN", "x")
+    monkeypatch.setenv("DISCORD_TOKEN", "x")
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    events = [
+        {"event_type": "opened", "context": {"target": "one, two\r\nthree"}},
+        {"event_type": "closed", "context": {"target": "café"}},
+    ]
+    (tmp_path / "audit_events.jsonl").write_text(
+        "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+    )
+
+    # Reproduce Windows newline translation even on Linux CI.
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline="\r\n")
+    monkeypatch.setattr(sys, "stdout", stdout)
+    dest = tmp_path / "audit.csv"
+    args = ["ghdcbot", "--config", str(path), "export-audit", "--format", "csv"]
+    if to_file:
+        args.extend(["--output", str(dest)])
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    stdout.flush()
+
+    raw = dest.read_bytes() if to_file else stdout.buffer.getvalue()
+    rows = list(csv.reader(io.StringIO(raw.decode("utf-8"), newline="")))
+    assert len(rows) == 3
+    assert [row[5] for row in rows[1:]] == ["one, two\r\nthree", "café"]
 
 
 def test_cli_export_audit_json_filtered_by_user(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

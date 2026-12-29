@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import argparse
-import csv
-import io
 import json
 import logging
+import sys
 from pathlib import Path
 
 from ghdcbot.config.loader import load_config
@@ -265,8 +264,16 @@ def main() -> None:
                 out = format_audit_csv(filtered)
             else:  # md
                 out = format_audit_markdown(filtered)
+            # The CSV writer already supplies CRLF, including the last record.
+            # Text-mode newline translation would turn it into CRCRLF on Windows.
             if args.output:
-                Path(args.output).write_text(out, encoding="utf-8")
+                newline = "" if args.format == "csv" else None
+                Path(args.output).write_text(out, encoding="utf-8", newline=newline)
+            elif args.format == "csv":
+                if hasattr(sys.stdout, "buffer"):
+                    sys.stdout.buffer.write(out.encode("utf-8"))
+                else:
+                    sys.stdout.write(out)
             else:
                 print(out)
         elif args.command == "doctor":
